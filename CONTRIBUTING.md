@@ -182,6 +182,25 @@ Install the compatible browser version pinned in `apps/api/Dockerfile` (currentl
 TRAWL_BROWSER_TESTS=1 CAMOUFOX_EXECUTABLE_PATH=/path/to/camoufox/camoufox bun test packages/browser/tests/metaRefresh.integration.test.ts
 ```
 
+The HTTP CONNECT authentication regression test uses an owned HTTPS fixture and a local
+Basic-authenticated CONNECT proxy. It checks ordinary GET, overridden GET and POST,
+form body and Content-Type, single delivery, and isolation of proxy credentials when
+the origin requests its own Basic authentication. Run it against a candidate browser:
+
+```bash
+TRAWL_BROWSER_TESTS=1 CAMOUFOX_EXECUTABLE_PATH=/path/to/camoufox/camoufox bun test packages/browser/tests/proxyAuthentication.integration.test.ts
+```
+
+Both API Dockerfiles apply the pinned HTTP transport compatibility patch after
+verifying the original browser download. The patch also verifies the original and
+resulting NetworkObserver module hashes, so a browser update cannot silently use
+an incompatible patch. The per-image runtime smoke gate runs the CONNECT test
+against the exact built image on both release architectures.
+
+The existing Publish workflow builds the fork's image from a semantic version tag
+and uses the fork owner's GHCR namespace. Use a pre-release tag for a candidate
+build; the standard image's rolling `latest` tag will remain unchanged.
+
 `CAMOUFOX_EXECUTABLE_PATH` points to the extracted browser executable. Docker sets
 it automatically. Without it, the official launcher uses its managed installation.
 For the Linux security check, also set `CAMOUFOX_INSTALL_DIR` to the bundle directory

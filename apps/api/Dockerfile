@@ -45,7 +45,7 @@ FROM oven/bun:1.5.0 AS camoufox
 ENV CAMOUFOX_INSTALL_DIR=/opt/camoufox
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl unzip ca-certificates binutils python3 && rm -rf /var/lib/apt/lists/*
+    curl unzip ca-certificates binutils python3 patch && rm -rf /var/lib/apt/lists/*
 
 # Official camoufox 0.5.9 supports this browser with Playwright Core < 1.63.
 # Verify the pinned architecture-specific asset before extracting it.
@@ -71,6 +71,8 @@ RUN --mount=type=secret,id=GITHUB_TOKEN,env=GITHUB_TOKEN \
 # Import the browser's bundled certificate revocations before pooled browser use.
 COPY packages/browser/security/ /tmp/camoufox-security/
 RUN --network=none python3 /tmp/camoufox-security/prepare-onecrl.py /opt/camoufox
+# Preserve browser-managed HTTP transport headers in the pinned bundle.
+RUN --network=none python3 /tmp/camoufox-security/apply-http-connect-patch.py /opt/camoufox
 
 # Strip in the producing stage, before COPY creates a runtime layer.
 RUN strip --strip-unneeded /opt/camoufox/camoufox /opt/camoufox/camoufox-bin \

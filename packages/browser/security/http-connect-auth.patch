@@ -1,0 +1,111 @@
+--- a/modules/juggler/NetworkObserver.js
++++ b/modules/juggler/NetworkObserver.js
+@@ -162,7 +162,7 @@ class NetworkRequest {
+     // loses this order, so it is put back from here.
+     this._originalHeaderOrder = requestHeaders(httpChannel).map(header => header.name.toLowerCase());
+     if (this._overriddenHeadersForRedirect)
+-      overrideRequestHeaders(httpChannel, this._overriddenHeadersForRedirect, this._originalHeaderOrder);
++      overrideRequestHeaders(httpChannel, this._overriddenHeadersForRedirect);
+     else if (this._pageNetwork)
+       appendExtraHTTPHeaders(httpChannel, this._pageNetwork.combinedExtraHTTPHeaders());
+ 
+@@ -254,7 +254,7 @@ class NetworkRequest {
+ 
+     const extraHTTPHeaders = this._pageNetwork ? this._pageNetwork.combinedExtraHTTPHeaders() : [];
+     if (headers) {
+-      overrideRequestHeaders(this.httpChannel, headers, this._originalHeaderOrder);
++      overrideRequestHeaders(this.httpChannel, headers);
+     } else {
+       appendExtraHTTPHeaders(this.httpChannel, extraHTTPHeaders);
+       restoreInterceptedHeaderOrder(this.httpChannel, this._originalHeaderOrder);
+@@ -869,50 +869,50 @@ function requestHeaders(httpChannel) {
+   return headers;
+ }
+ 
+-function clearRequestHeaders(httpChannel) {
+-  for (const header of requestHeaders(httpChannel)) {
+-    // We cannot remove the "host" header.
+-    if (header.name.toLowerCase() === 'host')
+-      continue;
+-    // Keep the "cookie" header. If there is an override, it will be set anyway.
+-    // Otherwise, we may delete a cookie that was set for a redirect.
+-    if (header.name.toLowerCase() === 'cookie')
+-      continue;
+-    httpChannel.setRequestHeader(header.name, '', false /* merge */);
+-  }
++// Request interception must not replace transport-managed or forbidden request headers.
++const FORBIDDEN_HEADER_NAMES = new Set([
++  'accept-charset',
++  'accept-encoding',
++  'access-control-request-headers',
++  'access-control-request-method',
++  'connection',
++  'content-length',
++  'cookie',
++  'date',
++  'dnt',
++  'expect',
++  'host',
++  'keep-alive',
++  'origin',
++  'referer',
++  'set-cookie',
++  'te',
++  'trailer',
++  'transfer-encoding',
++  'upgrade',
++  'via',
++]);
++const FORBIDDEN_METHODS = new Set(['CONNECT', 'TRACE', 'TRACK']);
++
++function isForbiddenHeader(name, value) {
++  const lowerName = name.toLowerCase();
++  if (FORBIDDEN_HEADER_NAMES.has(lowerName) || lowerName.startsWith('proxy-') || lowerName.startsWith('sec-'))
++    return true;
++  if (lowerName === 'x-http-method' || lowerName === 'x-http-method-override' || lowerName === 'x-method-override')
++    return FORBIDDEN_METHODS.has(value.toUpperCase());
++  return false;
+ }
+ 
+-// route.continue({headers}) replaces the whole header list. Writing the caller's list in its own
+-// order (a dict, usually) put "cookie" -- the one header the clear keeps -- first and everything
+-// else after it, so the resumed request left with Firefox's order scrambled. Keep each header in
+-// the slot Firefox gave it, update its value, drop the ones the caller left out, and put the
+-// caller's new headers where necko puts headers added from http-on-modify-request.
+-function overrideRequestHeaders(httpChannel, headers, originalOrder) {
+-  const nameOf = header => header.name.toLowerCase();
+-  const wanted = new Map();
+-  for (const header of headers)
+-    wanted.set(nameOf(header), header);
+-
+-  const merged = [];
++function overrideRequestHeaders(httpChannel, headers) {
++  // Proxy authentication retries reuse the HTTP channel. Keep the credentials owned by Necko.
+   for (const header of requestHeaders(httpChannel)) {
+-    const name = nameOf(header);
+-    if (name === 'host')
+-      continue;
+-    if (wanted.has(name)) {
+-      merged.push(wanted.get(name));
+-      wanted.delete(name);
+-    } else if (name === 'cookie') {
+-      // Keep the "cookie" header. If there is an override, it will be set anyway.
+-      // Otherwise, we may delete a cookie that was set for a redirect.
+-      merged.push(header);
+-    }
++    if (!isForbiddenHeader(header.name, header.value))
++      httpChannel.setRequestHeader(header.name, '', false /* merge */);
++  }
++  for (const header of headers) {
++    if (!isForbiddenHeader(header.name, header.value))
++      httpChannel.setRequestHeader(header.name, header.value, false /* merge */);
+   }
+-  const ordered = orderRequestHeaders([...merged, ...wanted.values()], originalOrder);
+-
+-  clearRequestHeaders(httpChannel);
+-  for (const header of ordered)
+-    httpChannel.setRequestHeader(header.name, '', false /* merge */);
+-  appendExtraHTTPHeaders(httpChannel, ordered);
+ }
+ 
+ // Headers necko adds in nsHttpChannel::OnBeforeConnect, which runs after the cookie header is set

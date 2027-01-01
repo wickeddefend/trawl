@@ -30,3 +30,12 @@ curl -sf --max-time 15 -H 'content-type: application/json' \
 bun -e 'const health=await Bun.file("/tmp/health.json").json(); const root=await Bun.file("/tmp/root.json").json(); const v1=await Bun.file("/tmp/v1.json").json(); const version=(await Bun.file("package.json").json()).version; if(health.status!=="ok"||root.version!==version||v1.status!=="ok"||v1.solution.status!==200||!v1.solution.response.includes("Owned release fixture"))throw Error("Runtime smoke failed"); console.log(JSON.stringify({version,health:health.status,v1:v1.status}));'
 TIER1_TRANSPORT=wreq bun -e 'import {verifyTier1Transport} from "./packages/tiers/src/utils/tier1Transport"; await verifyTier1Transport()'
 SMOKE
+
+repo_root=$(cd -- "$(dirname -- "$0")/.." && pwd)
+# Run the HTTP proxy regression against every built runtime, with owned loopback endpoints only.
+docker run --rm --network none --read-only --tmpfs /tmp:rw,size=256m \
+  --user=1000:1000 --memory=2g --memory-swap=2g --shm-size=256m --cpus=2 --pids-limit=512 \
+  --cap-drop ALL --security-opt no-new-privileges \
+  -e TRAWL_BROWSER_TESTS=1 \
+  -v "$repo_root/packages/browser/tests/proxyAuthentication.integration.test.ts:/app/packages/browser/tests/proxyAuthentication.integration.test.ts:ro" \
+  --entrypoint /usr/bin/timeout "$image" 120s bun test packages/browser/tests/proxyAuthentication.integration.test.ts

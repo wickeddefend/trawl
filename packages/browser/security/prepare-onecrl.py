@@ -6,36 +6,17 @@ registration still waits for a window, so pooled browsers need the earlier hook.
 """
 
 import hashlib
-from io import BytesIO
 from pathlib import Path
-import struct
 import sys
-from zipfile import BadZipFile, ZipFile
+from zipfile import ZipFile
+
+from omni_archive import open_archive
 
 
 MANIFEST = "components/components.manifest"
 MANIFEST_SHA256 = "c2522c8d061631ab9855b7650ed07c5871bf991bd36683fee40bccdac594d66f"
 IDLE_INIT = "category browser-idle-startup resource://gre/modules/psm/RemoteSecuritySettings.sys.mjs RemoteSecuritySettings.init"
 EARLY_INIT = IDLE_INIT.replace("browser-idle-startup", "browser-before-ui-startup")
-
-
-def open_archive(path: Path) -> ZipFile:
-    try:
-        return ZipFile(path)
-    except BadZipFile:
-        # Mozilla's optimized JAR puts its central directory before the entries.
-        data = path.read_bytes()
-        end = data.rfind(b"PK\x05\x06")
-        if end < 0 or data[4:8] != b"PK\x01\x02":
-            raise
-        record = list(struct.unpack_from("<4s4H2LH", data, end))
-        size, offset, comment_size = record[5:]
-        if offset != 4 or end + 22 + comment_size != len(data) or offset + size > end:
-            raise ValueError(f"Unexpected optimized JAR layout: {path}")
-        central = data[offset : offset + size]
-        record[6] = end
-        readable = data[:end] + central + struct.pack("<4s4H2LH", *record) + data[end + 22 :]
-        return ZipFile(BytesIO(readable))
 
 
 def prepare(root: Path):

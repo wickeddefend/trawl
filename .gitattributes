@@ -5,3 +5,4 @@
 Dockerfile* text eol=lf
 # Unified patch context uses a single space on otherwise empty lines.
 patches/*.patch text eol=lf whitespace=-blank-at-eol
+packages/browser/security/*.patch text eol=lf whitespace=-blank-at-eol
